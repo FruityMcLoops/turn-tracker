@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Turn Tracker</title>
+  <style>
+    :root {
+      --bg: #0f1216;
+      --panel: #181d24;
+      --card: #1f2630;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #2e3744;
+      --accent: #3b82f6;
+      --active-bg: #064e3b;
+      --active-border: #10b981;
+      --warn-bg: #78350f;
+      --warn-border: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: env(safe-area-inset-top, 16px) 14px env(safe-area-inset-bottom, 24px);
+      transition: background 0.35s ease;
+    }
+    body.my-turn { background: #042f2e; }
+    body.my-turn-overtime { background: #451a03; }
+
+    .container { max-width: 540px; margin: 0 auto; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    h1, h2, h3 { margin: 0 0 10px; }
+    h1 { font-size: 1.35rem; }
+    h2 { font-size: 1.1rem; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .wrap { flex-wrap: wrap; }
+
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+    }
+    button {
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.go { background: #10b981; border-color: #10b981; color: #042f2e; font-size: 17px; padding: 14px; width: 100%; }
+    button.danger { background: #7f1d1d; border-color: var(--danger); color: #fecaca; }
+    button.small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tabs button { flex: 1; }
+    .tabs button.active { background: var(--accent); border-color: var(--accent); }
+
+    .banner {
+      text-align: center;
+      padding: 18px 14px;
+      border-radius: 14px;
+      border: 2px solid var(--border);
+      background: var(--panel);
+      margin-bottom: 12px;
+    }
+    .banner.is-me {
+      background: var(--active-bg);
+      border-color: var(--active-border);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.35);
+    }
+    .banner.is-me.overtime {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.4);
+    }
+    .big-clock {
+      font-size: 2.6rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin: 6px 0;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .player-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+    .player-item.active {
+      border-color: var(--active-border);
+      background: rgba(16, 185, 129, 0.12);
+    }
+    .player-item.overtime {
+      border-color: var(--warn-border);
+      background: rgba(245, 158, 11, 0.15);
+    }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .toggle-row input[type="checkbox"] { width: 20px; height: 20px; }
+    .hidden { display: none !important; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="between" style="margin-bottom:10px;">
+    <h1>Turn Tracker</h1>
+    <button class="small" id="wakeBtn" onclick="toggleWakeLock()">Screen Awake: Off</button>
+  </div>
+
+  <div class="tabs">
+    <button id="tabPlay" class="active" onclick="showTab('play')">Live Game</button>
+    <button id="tabHistory" onclick="showTab('history')">Past Games</button>
+  </div>
+
+  <!-- PLAY TAB -->
+  <div id="viewPlay">
+    <!-- LOBBY / JOIN -->
+    <div id="lobbyCard" class="card">
+      <h2>Create a New Room</h2>
+      <div style="margin-bottom:8px;">
+        <input id="gameTitleInput" placeholder="Game name (e.g., Ark Nova)" />
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="yourNameCreate" placeholder="Your player name" />
+        <input id="limitInput" type="number" min="0" value="90" style="max-width:110px;" title="Polite reminder seconds" />
+      </div>
+      <div class="muted" style="margin-bottom:10px;">Timer box = polite reminder in seconds (0 = off). You become Room Leader.</div>
+      <button class="primary" style="width:100%;" onclick="createRoom()">Create 3-Digit Room</button>
+
+      <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
+
+      <h2>Join an Existing Room</h2>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="roomCodeInput" maxlength="4" placeholder="Code (e.g. 482)" style="text-transform:uppercase;" />
+        <input id="yourNameJoin" placeholder="Your player name" />
+      </div>
+      <button style="width:100%;" onclick="joinRoom()">Join Room</button>
+    </div>
+
+    <!-- ACTIVE ROOM -->
+    <div id="roomView" class="hidden">
+      <div class="card between wrap">
+        <div>
+          <span class="pill" id="roomBadge">ROOM ---</span>
+          <span class="pill" id="roundBadge">Round 1</span>
+          <span class="pill hidden" id="leaderBadge" style="border-color:#3b82f6;color:#93c5fd;">LEADER</span>
+        </div>
+        <button class="small" onclick="leaveRoom()">Leave</button>
+      </div>
+
+      <!-- ACTIVE TURN BANNER -->
+      <div id="turnBanner" class="banner">
+        <div class="muted" id="turnStatusLabel">Waiting for players...</div>
+        <div id="activePlayerTitle" style="font-size:1.45rem;font-weight:800;margin-top:4px;">—</div>
+        <div class="big-clock" id="liveClock">0:00</div>
+        <div id="reminderNotice" class="hidden" style="color:#fcd34d;font-weight:700;margin-bottom:8px;">
+          Gentle reminder: Turn timer reached!
+        </div>
+        <div id="actionButtons" style="margin-top:10px;">
+          <button id="nextTurnBtn" class="go" onclick="nextTurn()">End Turn → Next Player</button>
+        </div>
+      </div>
+
+      <!-- QUICK CONTROLS -->
+      <div class="card">
+        <div class="row wrap" style="margin-bottom:10px;">
+          <button id="pauseBtn" style="flex:1;" onclick="togglePause()">Pause</button>
+          <button id="reverseBtn" style="flex:1;" onclick="reverseOrder()">Reverse Order ⇅</button>
+          <button id="soundBtn" class="small" onclick="toggleSound()">Chime: On</button>
+        </div>
+
+        <div id="playerList"></div>
+
+        <!-- LEADER SETTINGS -->
+        <div id="leaderPanel" class="hidden" style="margin-top:12px;">
+          <div class="toggle-row">
+            <span>Lock room (block new joiners)</span>
+            <input type="checkbox" id="lockToggle" onchange="updateLeaderSetting('locked', this.checked)" />
+          </div>
+          <div class="toggle-row">
+            <span>Only Leader can switch turn order</span>
+            <input type="checkbox" id="leaderOnlyOrderToggle" onchange="updateLeaderSetting('leaderOnlyOrder', this.checked)" />
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="primary" style="flex:1;" onclick="endAndSaveGame()">End &amp; Save Game</button>
+            <button class="danger" onclick="resetMatch()">Reset Clocks</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY TAB -->
+  <div id="viewHistory" class="hidden">
+    <div class="card">
+      <div class="between">
+        <h2>Saved Games</h2>
+        <button class="small" onclick="exportHistory()">Export JSON</button>
+      </div>
+      <div id="historyList" class="muted" style="margin-top:10px;">Loading history...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDKs -->
+<script type="module">
+  import { initializeApp } from "https://gstatic.com";
+  import { getDatabase, ref, set, get, update, onValue, push, off } from "https://gstatic.com";
+
+  // =========================================================
+  // PASTE YOUR FIREBASE CONFIG OBJECT BELOW
+  // =========================================================
+  const firebaseConfig = {// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyCnfssS673MvkyS4RxEgnPosMvMZjIuqx0",
+  authDomain: "game-time-stats.firebaseapp.com",
+  databaseURL: "https://game-time-stats-default-rtdb.firebaseio.com",
+  projectId: "game-time-stats",
+  storageBucket: "game-time-stats.firebasestorage.app",
+  messagingSenderId: "237939956575",
+  appId: "1:237939956575:web:7dde33de14453927f3b4ea"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // Persistent device ID so the app remembers you and Leader status
+  let deviceId = localStorage.getItem("tt_device_id");
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    localStorage.setItem("tt_device_id", deviceId);
+  }
+
+  let currentRoomCode = localStorage.getItem("tt_room_code") || null;
+  let roomRef = null;
+  let roomData = null;
+  let soundEnabled = true;
+  let chimedForTurnKey = null;
+  let wakeLock = null;
+
+  // Format milliseconds into M:SS
+  function fmt(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  // Soft Web Audio chime (no external MP3 needed)
+  function playSoftChime() {
+    if (!soundEnabled) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+      osc.frequency.exponentialRampToValueAtTime(659.25, ctx.currentTime + 0.25); // E5
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.9);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.95);
+    } catch {}
+  }
+
+  window.toggleSound = () => {
+    soundEnabled = !soundEnabled;
+    document.getElementById("soundBtn").textContent = `Chime: ${soundEnabled ? "On" : "Off"}`;
+  };
+
+  window.toggleWakeLock = async () => {
+    const btn = document.getElementById("wakeBtn");
+    if (wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+      btn.textContent = "Screen Awake: Off";
+      return;
+    }
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        btn.textContent = "Screen Awake: On";
+        wakeLock.addEventListener("release", () => {
+          wakeLock = null;
+          btn.textContent = "Screen Awake: Off";
+        });
+      } else {
+        alert("Your browser version does not support Screen Wake Lock.");
+      }
+    } catch {
+      alert("Could not keep screen awake. Try tapping again.");
+    }
+  };
+
+  window.showTab = (tab) => {
+    document.getElementById("viewPlay").classList.toggle("hidden", tab !== "play");
+    document.getElementById("viewHistory").classList.toggle("hidden", tab !== "history");
+    document.getElementById("tabPlay").classList.toggle("active", tab === "play");
+    document.getElementById("tabHistory").classList.toggle("active", tab === "history");
+    if (tab === "history") loadHistory();
+  };
+
+  // Generate an unused 3-digit room code
+  async function generateUniqueCode() {
+    for (let i = 0; i < 20; i++) {
+      const code = String(Math.floor(100 + Math.random() * 900));
+      const snap = await get(ref(db, `rooms/${code}`));
+      if (!snap.exists()) return code;
+    }
+    return String(Math.floor(1000 + Math.random() * 9000));
+  }
+
+  window.createRoom = async () => {
+    const name = document.getElementById("yourNameCreate").value.trim();
+    if (!name) return alert("Enter your player name first.");
+    const gameTitle = document.getElementById("gameTitleInput").value.trim() || "Board Game";
+    const limitSec = Math.max(0, parseInt(document.getElementById("limitInput").value || "0", 10));
+    const code = await generateUniqueCode();
+
+    const initialData = {
+      code,
+      gameTitle,
+      leaderId: deviceId,
+      locked: false,
+      leaderOnlyOrder: false,
+      round: 1,
+      activeIndex: 0,
+      turnStartedAt: Date.now(),
+      accumulatedTurnMs: 0,
+      isPaused: false,
+      turnLimitSec: limitSec,
+      players: [
+        { id: deviceId, name, totalTimeMs: 0, turnCount: 0, longestTurnMs: 0 }
+      ]
+    };
+
+    await set(ref(db, `rooms/${code}`), initialData);
+    subscribeToRoom(code);
+  };
+
+  window.joinRoom = async () => {
+    const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
+    const name = document.getElementById("yourNameJoin").value.trim();
+    if (!code || !name) return alert("Enter both the room code and your name.");
+
+    const snap = await get(ref(db, `rooms/${code}`));
+    if (!snap.exists()) return alert("Room not found. Check the 3-digit code.");
+    const data = snap.val();
+    const players = data.players || [];
+    const existing = players.find(p => p.id === deviceId);
+
+    if (!existing && data.locked) {
+      return alert("This room is locked by the Room Leader.");
+    }
+
+    if (!existing) {
+      players.push({ id: deviceId, name, totalTimeMs: 0, turnCount: 0, longestTurnMs: 0 });
+      await update(ref(db, `rooms/${code}`), { players });
+    }
+    subscribeToRoom(code);
+  };
+
+  function subscribeToRoom(code) {
+    if (roomRef) off(roomRef);
+    currentRoomCode = code;
+    localStorage.setItem("tt_room_code", code);
+    roomRef = ref(db, `rooms/${code}`);
+
+    onValue(roomRef, (snap) => {
+      if (!snap.exists()) {
+        leaveRoom(true);
+        return;
+      }
+      const data = snap.val();
+      const players = data.players || [];
+      const amIInRoom = players.some(p => p.id === deviceId);
+
+      // If kicked by leader, boot back to lobby
+      if (!amIInRoom) {
+        alert("You were removed from the room by the Room Leader.");
+        leaveRoom(true);
+        return;
+      }
+
+      roomData = data;
+      document.getElementById("lobbyCard").classList.add("hidden");
+      document.getElementById("roomView").classList.remove("hidden");
+      renderRoom();
+    });
+  }
+
+  window.leaveRoom = (silent = false) => {
+    if (roomRef) off(roomRef);
+    roomRef = null;
+    roomData = null;
+    currentRoomCode = null;
+    localStorage.removeItem("tt_room_code");
+    document.body.className = "";
+    document.getElementById("roomView").classList.add("hidden");
+    document.getElementById("lobbyCard").classList.remove("hidden");
+  };
+
+  function getCurrentTurnElapsedMs(data) {
+    if (!data) return 0;
+    if (data.isPaused) return data.accumulatedTurnMs || 0;
+    return (data.accumulatedTurnMs || 0) + (Date.now() - (data.turnStartedAt || Date.now()));
+  }
+
+  window.nextTurn = async () => {
+    if (!roomData) return;
+    const players = [...(roomData.players || [])];
+    if (!players.length) return;
+
+    const idx = roomData.activeIndex || 0;
+    const elapsed = getCurrentTurnElapsedMs(roomData);
+    const activePlayer = players[idx];
+
+    if (activePlayer) {
+      activePlayer.totalTimeMs = (activePlayer.totalTimeMs || 0) + elapsed;
+      activePlayer.turnCount = (activePlayer.turnCount || 0) + 1;
+      activePlayer.longestTurnMs = Math.max(activePlayer.longestTurnMs || 0, elapsed);
+    }
+
+    let nextIdx = idx + 1;
+    let nextRound = roomData.round || 1;
+    if (nextIdx >= players.length) {
+      nextIdx = 0;
+      nextRound += 1;
+    }
+
+    await update(roomRef, {
+      players,
+      activeIndex: nextIdx,
+      round: nextRound,
+      turnStartedAt: Date.now(),
+      accumulatedTurnMs: 0,
+      isPaused: false
+    });
+  };
+
+  window.togglePause = async () => {
+    if (!roomData) return;
+    if (roomData.isPaused) {
+      await update(roomRef, {
+        isPaused: false,
+        turnStartedAt: Date.now()
+      });
+    } else {
+      await update(roomRef, {
+        isPaused: true,
+        accumulatedTurnMs: getCurrentTurnElapsedMs(roomData)
+      });
+    }
+  };
+
+  window.movePlayer = async (index, delta) => {
+    if (!roomData) return;
+    const isLeader = roomData.leaderId === deviceId;
+    if (roomData.leaderOnlyOrder && !isLeader) return;
+
+    const players = [...(roomData.players || [])];
+    const target = index + delta;
+    if (target < 0 || target >= players.length) return;
+
+    const activeId = players[roomData.activeIndex]?.id;
+    const [moved] = players.splice(index, 1);
+    players.splice(target, 0, moved);
+    const newActiveIndex = Math.max(0, players.findIndex(p => p.id === activeId));
+
+    await update(roomRef, { players, activeIndex: newActiveIndex });
+  };
+
+  window.makeFirstPlayer = async (index) => {
+    if (!roomData) return;
+    const isLeader = roomData.leaderId === deviceId;
+    if (roomData.leaderOnlyOrder && !isLeader) return;
+
+    const players = [...(roomData.players || [])];
+    const activeId = players[roomData.activeIndex]?.id;
+    const [chosen] = players.splice(index, 1);
+    players.unshift(chosen);
+    const newActiveIndex = Math.max(0, players.findIndex(p => p.id === activeId));
+
+    await update(ref(db, `rooms/${currentRoomCode}`), { players, activeIndex: newActiveIndex });
+  };
+
+  window.reverseOrder = async () => {
+    if (!roomData) return;
+    const isLeader = roomData.leaderId === deviceId;
+    if (roomData.leaderOnlyOrder && !isLeader) return;
+
+    const players = [...(roomData.players || [])];
+    const activeId = players[roomData.activeIndex]?.id;
+    players.reverse();
+    const newActiveIndex = Math.max(0, players.findIndex(p => p.id === activeId));
+
+    await update(roomRef, { players, activeIndex: newActiveIndex });
+  };
+
+  window.kickPlayer = async (targetId) => {
+    if (!roomData || roomData.leaderId !== deviceId) return;
+    const players = (roomData.players || []).filter(p => p.id !== targetId);
+    const activeIndex = Math.min(roomData.activeIndex || 0, Math.max(0, players.length - 1));
+    await update(roomRef, { players, activeIndex });
+  };
+
+  window.updateLeaderSetting = async (key, val) => {
+    if (!roomData || roomData.leaderId !== deviceId) return;
+    await update(roomRef, { [key]: val });
+  };
+
+  window.resetMatch = async () => {
+    if (!roomData || roomData.leaderId !== deviceId) return;
+    if (!confirm("Reset all clocks and rounds to zero?")) return;
+    const players = (roomData.players || []).map(p => ({
+      ...p, totalTimeMs: 0, turnCount: 0, longestTurnMs: 0
+    }));
+    await update(roomRef, {
+      players,
+      round: 1,
+      activeIndex: 0,
+      turnStartedAt: Date.now(),
+      accumulatedTurnMs: 0,
+      isPaused: false
+    });
+  };
+
+  window.endAndSaveGame = async () => {
+    if (!roomData || roomData.leaderId !== deviceId) return;
+    if (!confirm("End game and save final turn stats to Past Games?")) return;
+
+    const players = [...(roomData.players || [])];
+    const idx = roomData.activeIndex || 0;
+    const elapsed = getCurrentTurnElapsedMs(roomData);
+    if (players[idx]) {
+      players[idx].totalTimeMs = (players[idx].totalTimeMs || 0) + elapsed;
+      players[idx].turnCount = (players[idx].turnCount || 0) + 1;
+      players[idx].longestTurnMs = Math.max(players[idx].longestTurnMs || 0, elapsed);
+    }
+
+    const totalDurationMs = players.reduce((sum, p) => sum + (p.totalTimeMs || 0), 0);
+    const record = {
+      date: new Date().toISOString(),
+      gameTitle: roomData.gameTitle || "Board Game",
+      rounds: roomData.round || 1,
+      totalDurationMs,
+      players: players.map(p => ({
+        name: p.name,
+        totalTimeMs: p.totalTimeMs || 0,
+        turnCount: p.turnCount || 0,
+        avgTurnMs: p.turnCount ? Math.round((p.totalTimeMs || 0) / p.turnCount) : 0,
+        longestTurnMs: p.longestTurnMs || 0
+      }))
+    };
+
+    await push(ref(db, "history"), record);
+    alert("Game saved! View it anytime under Past Games.");
+    showTab("history");
+  };
+
+  function renderRoom() {
+    if (!roomData) return;
+    const players = roomData.players || [];
+    const isLeader = roomData.leaderId === deviceId;
+    const canReorder = isLeader || !roomData.leaderOnlyOrder;
+    const activeIdx = roomData.activeIndex || 0;
+    const activePlayer = players[activeIdx];
+    const isMyTurn = activePlayer && activePlayer.id === deviceId;
+
+    document.getElementById("roomBadge").textContent = `ROOM ${roomData.code}`;
+    document.getElementById("roundBadge").textContent = `Round ${roomData.round || 1}`;
+    document.getElementById("leaderBadge").classList.toggle("hidden", !isLeader);
+    document.getElementById("leaderPanel").classList.toggle("hidden", !isLeader);
+
+    if (isLeader) {
+      document.getElementById("lockToggle").checked = !!roomData.locked;
+      document.getElementById("leaderOnlyOrderToggle").checked = !!roomData.leaderOnlyOrder;
+    }
+
+    document.getElementById("pauseBtn").textContent = roomData.isPaused ? "▶ Resume" : "❚❚ Pause";
+    document.getElementById("reverseBtn").disabled = !canReorder;
+
+    document.getElementById("turnStatusLabel").textContent = roomData.isPaused
+      ? "GAME PAUSED"
+      : (isMyTurn ? "IT IS YOUR TURN!" : "CURRENTLY PLAYING");
+    document.getElementById("activePlayerTitle").textContent = activePlayer ? activePlayer.name : "—";
+
+    const list = document.getElementById("playerList");
+    list.innerHTML = "";
+    players.forEach((p, i) => {
+      const div = document.createElement("div");
+      div.className = "player-item" + (i === activeIdx ? " active" : "");
+      div.id = `player-row-${i}`;
+
+      const left = document.createElement("div");
+      left.innerHTML = `<strong>${escapeHtml(p.name)}</strong> ${p.id === deviceId ? '<span class="muted">(You)</span>' : ""}` +
+        `<div class="muted" id="player-total-${i}">Total: ${fmt(p.totalTimeMs || 0)} · Turns: ${p.turnCount || 0}</div>`;
+
+      const right = document.createElement("div");
+      right.className = "row";
+
+      if (canReorder) {
+        right.append(
+          miniBtn("↑", () => movePlayer(i, -1)),
+          miniBtn("↓", () => movePlayer(i, 1)),
+          miniBtn("1st", () => makeFirstPlayer(i))
+        );
+      }
+      if (isLeader && p.id !== deviceId) {
+        const kick = miniBtn("Kick", () => kickPlayer(p.id));
+        kick.classList.add("danger");
+        right.append(kick);
+      }
+
+      div.append(left, right);
+      list.append(div);
+    });
+
+    updateTickVisuals();
+  }
+
+  function updateTickVisuals() {
+    if (!roomData) return;
+    const players = roomData.players || [];
+    const activeIdx = roomData.activeIndex || 0;
+    const activePlayer = players[activeIdx];
+    const isMyTurn = activePlayer && activePlayer.id === deviceId;
+    const elapsed = getCurrentTurnElapsedMs(roomData);
+    const limitMs = (roomData.turnLimitSec || 0) * 1000;
+    const isOvertime = limitMs > 0 && elapsed >= limitMs && !roomData.isPaused;
+
+    document.getElementById("liveClock").textContent = fmt(elapsed);
+
+    const banner = document.getElementById("turnBanner");
+    banner.classList.toggle("is-me", !!isMyTurn);
+    banner.classList.toggle("overtime", isOvertime);
+
+    document.body.classList.toggle("my-turn", !!isMyTurn && !isOvertime);
+    document.body.classList.toggle("my-turn-overtime", !!isMyTurn && isOvertime);
+    document.getElementById("reminderNotice").classList.toggle("hidden", !isOvertime);
+
+    // Chime once when turn crosses polite reminder limit
+    const turnKey = `${roomData.round}-${activeIdx}-${roomData.turnStartedAt}`;
+    if (isOvertime && chimedForTurnKey !== turnKey) {
+      chimedForTurnKey = turnKey;
+      if (isMyTurn) playSoftChime();
+    }
+
+    // Update active player's running total live
+    if (activePlayer) {
+      const totalEl = document.getElementById(`player-total-${activeIdx}`);
+      if (totalEl) {
+        totalEl.textContent = `Total: ${fmt((activePlayer.totalTimeMs || 0) + elapsed)} · Turns: ${activePlayer.turnCount || 0}`;
+      }
+      const rowEl = document.getElementById(`player-row-${activeIdx}`);
+      if (rowEl) rowEl.classList.toggle("overtime", isOvertime);
+    }
+  }
+
+  function miniBtn(label, fn) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "small";
+    b.textContent = label;
+    b.onclick = fn;
+    return b;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  let cachedHistory = [];
+  async function loadHistory() {
+    const container = document.getElementById("historyList");
+    container.textContent = "Loading...";
+    const snap = await get(ref(db, "history"));
+    if (!snap.exists()) {
+      cachedHistory = [];
+      container.textContent = "No saved games yet. Tap 'End & Save Game' at the end of a match.";
+      return;
+    }
+    const raw = snap.val();
+    cachedHistory = Object.values(raw).reverse();
+    container.innerHTML = "";
+
+    cachedHistory.forEach(g => {
+      const box = document.createElement("div");
+      box.className = "card";
+      box.style.background = "var(--bg)";
+      const dateStr = new Date(g.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      let rows = (g.players || []).map(p => `
+        <tr>
+          <td><strong>${escapeHtml(p.name)}</strong></td>
+          <td>${fmt(p.totalTimeMs)}</td>
+          <td>${fmt(p.avgTurnMs)}</td>
+          <td>${fmt(p.longestTurnMs)}</td>
+        </tr>`).join("");
+
+      box.innerHTML = `
+        <div class="between">
+          <strong>${escapeHtml(g.gameTitle)}</strong>
+          <span class="muted">${dateStr} · ${g.rounds} rds</span>
+        </div>
+        <div class="muted">Total game time: ${fmt(g.totalDurationMs)}</div>
+        <table>
+          <thead><tr><th>Player</th><th>Total</th><th>Avg</th><th>Longest</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+      container.append(box);
+    });
+  }
+
+  window.exportHistory = () => {
+    const blob = new Blob([JSON.stringify(cachedHistory, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `turn-tracker-history-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  setInterval(updateTickVisuals, 250);
+  if (currentRoomCode) subscribeToRoom(currentRoomCode);
+</script>
+</body>
+</html>
