@@ -248,8 +248,9 @@
 
 <!-- Firebase SDKs -->
 <script type="module">
-  import { initializeApp } from "https://gstatic.com";
-  import { getDatabase, ref, set, get, update, onValue, push, off } from "https://gstatic.com";
+  const cdn = ["https:/", "gstatic.com", "firebasejs", "11.0.2"].join("/");
+const { initializeApp } = await import(`${cdn}/firebase-app.js`);
+const { getDatabase, ref, set, get, update, onValue, push, off } = await import(`${cdn}/firebase-database.js`);
 
   // =========================================================
   // PASTE YOUR FIREBASE CONFIG OBJECT BELOW
